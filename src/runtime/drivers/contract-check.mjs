@@ -83,6 +83,27 @@ export const CLI_CONTRACT_SPECS = {
       ],
     },
   ],
+  cmd: [
+    {
+      args: ['--help'],
+      requiredFlags: [
+        '--print',
+        '--output-format',
+        '--model',
+        '--effort',
+        '--resume',
+        '--permission-mode',
+        '--yolo',
+        '--safe-mode',
+        '--list-models',
+        '--skip-onboarding',
+        '--no-auto-update',
+        '--no-skills',
+        '--no-plugins',
+        '--plugin-dir',
+      ],
+    },
+  ],
   grok: [
     {
       args: ['--help'],

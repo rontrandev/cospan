@@ -1,0 +1,48 @@
+---
+name: cmd
+description: Point-to-point headless delegation to Command Code (`cmd`) via cospan ($cospan:cmd). Delegate repository research, review, debugging, or implementation to Command Code.
+---
+
+# $cospan:cmd — Delegate to Command Code (`cmd`)
+
+`$cospan:cmd` is a **persona-free** point-to-point delegation primitive. State the concrete task directly in `prompt`, and select `readonly: true` (research/review/verification) vs `readonly: false` (default writable workspace edits). Command Code headless uses plan mode for read-only tasks. Writes require user authorization for native permission bypass. Restricted writable mode is unavailable.
+
+## 1. Preferred Path: Bundled `cospan` MCP Tools
+
+Always prefer the bundled `cospan` MCP tools over raw shell command calls—they run outside host command sandboxing and block cleanly inside a single tool call without polling overhead:
+
+1. **Dispatch (`cospan_send`):**
+   Call MCP tool `cospan_send` with:
+   - `cwd`: **required** absolute path of your current repository/workspace
+   - `to`: `"cmd"`
+   - `prompt`: your task instructions
+   - `readonly`: `true` for read-only inspection/review, `false` (default) when file edits are allowed
+   - `restricted`: omit to use configured permission. Pass `false` only when the user explicitly authorizes native permission bypass for a writable job.
+   - `model` *(optional)* / `effort` *(optional)* / `raw` *(optional)* / `timeout` *(optional, e.g. `"60m"`)*
+   - **Models and effort**: Pass native model IDs verbatim from `cospan models --to cmd`. Omit the model to inherit Command Code settings. Pass effort separately (supported `--effort`: `off`, `low`, `medium`, `high`, `xhigh`, `max`, model-dependent).
+
+2. **Collect (`cospan_wait`):**
+   Call MCP tool `cospan_wait` with `{ "cwd": "<workspace>", "id": "<job_id>", "timeout": "20m" }` (or `{ "cwd": "<workspace>", "ids": ["<id1>", "<id2>"], "timeout": "20m" }` for batch WaitAll).
+   - `cospan_wait` blocks quietly until the detached worker(s) finish and returns `status` + full deliverable outputs in one shot.
+   - **Batch vs. separate `cospan_wait`:** pass `ids: [id1, id2, ...]` when the next step needs all parallel outputs together (e.g., merging multi-module reviews or validating parallel subtasks together)—wakes the host only once. Issue separate `cospan_wait` calls when parallel jobs are independent with uneven runtimes (e.g., 2 min vs. 15 min) and you want to act on whichever finishes first.
+   - If `exit_code === 2` (`status === "running"`), call `cospan_wait` again (batch timeout returns bounded <= 8 KiB JSON without duplicating completed bodies).
+   - If `exit_code === 5` (`status === "attention"`), ask the user before calling `cospan_continue`.
+
+3. **Follow-up / Peek / Fast Q&A:**
+   - Multi-turn continuation in the same cmd session: `cospan_continue` (`cwd`, `id` or `last: true`, `prompt` with only the delta instruction) -> then `cospan_wait` on the new job ID.
+   - Mid-flight bounded snapshot (<= 8 KiB JSON with `phase` and `touched_files`): `cospan_observe` (`cwd`, `id`).
+   - Fast zero-tool foreground Q&A: `cospan_ask` (`cwd`, `to: "cmd"`, `prompt`).
+   - Cancel: `cospan_cancel` (`cwd`, `id`).
+
+4. **Result Handling & Evidence Boundaries:**
+   - Preserve cmd's `file:line` citations, observed facts vs inferences, and severity ordering verbatim.
+   - Never mask a failed or incomplete delegation with a silent host-side substitute—surface the delegation failure first.
+   - When `readonly: true` was used for a review, present the findings before auto-applying controversial edits if the user only asked for a review.
+
+## 2. CLI Fallback (only if `cospan` MCP server is unavailable)
+
+Run unsandboxed in your workspace directory:
+```bash
+node "<skill-dir>/../../bin/cospan.mjs" send --to cmd [--readonly] --prompt "<task>"
+node "<skill-dir>/../../bin/cospan.mjs" wait <job-id...> --timeout 10m
+```

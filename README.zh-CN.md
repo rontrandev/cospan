@@ -10,7 +10,7 @@
   <a href="#cospan-flow"><img src="assets/badges/cospan-flow.svg" height="20" alt="cospan-flow: workflow"></a> <a href="LICENSE"><img src="assets/badges/license-mit.svg" height="20" alt="license: MIT"></a>
 </p>
 
-**跨 Coding Agent 的统一后台协作——让 Claude Code、Codex、Antigravity、DeepSeek Harness 和 Grok Build 互相调用。**
+**跨 Coding Agent 的统一后台协作——让 Claude Code、Codex、Antigravity、DeepSeek Harness、Grok Build 和 Command Code 互相调用。**
 零运行时依赖的本地 CLI、原生宿主插件与 stdio MCP Server，既能一句话在后台随手派活，也能把高频配合写成可复用的跨客户端工作流（[`cospan-flow`](#cospan-flow)）。
 
 [![Cospan 连接 Antigravity、Codex、Claude Code 与 DeepSeek Harness](assets/design.png)](assets/design.svg)
@@ -162,7 +162,7 @@ export default async ({ prompt: taskPrompt }) => {
 
 ## 安装
 
-需要 **Node.js `>= 20.6`** 以及你想调用的命令行工具（`agy`、`claude`、`codex`、`dsh`、`grok` 装了哪几个就能连哪几个）。
+需要 **Node.js `>= 20.6`** 以及你想调用的命令行工具（`agy`、`claude`、`codex`、`dsh`、`grok`、`cmd` 装了哪几个就能连哪几个）。
 
 > [!TIP]
 > <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **推荐方式：直接让 AI 帮你安装**。把下面这段话发给你正在用的任意 Coding Agent，它会自动识别你的系统与客户端完成安装并做体检：
@@ -204,6 +204,13 @@ dsh plugin --profile desktop add github:keli-wen/cospan
 
 _（也可以直接在 DeepSeek Harness 桌面端侧边栏 **Plugins** 里填 `github:keli-wen/cospan` 安装。）_
 
+**Command Code (`cmd`)**
+
+```bash
+git clone https://github.com/keli-wen/cospan.git ~/.cospan/repo
+node ~/.cospan/repo/bin/cospan.mjs install --host cmd
+```
+
 **Grok Build (`grok`)**
 
 ```bash
@@ -224,19 +231,28 @@ grok plugin install cospan@cospan --trust
 - **DeepSeek Harness (`dsh`)**：`dsh plugin --profile desktop add 'github:keli-wen/cospan#<tag-or-commit>'`
 - **Grok Build (`grok`)**：`grok plugin update cospan`
 
-Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端才能生效。随时可以跑 `node <cospan路径>/bin/cospan.mjs doctor --check`（不消耗任何模型额度）检查五家 CLI（`agy`、`codex`、`claude`、`dsh`、`grok`）路径和参数是否正常；Windows 写法和缓存强制刷新细节见 [docs/INSTALL_FOR_AGENTS.md](docs/INSTALL_FOR_AGENTS.md)。
+Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端才能生效。随时可以跑 `node <cospan路径>/bin/cospan.mjs doctor --check`（不消耗任何模型额度）检查 CLI（`agy`、`codex`、`claude`、`dsh`、`grok`、`cmd`）路径和参数是否正常；Windows 写法和缓存强制刷新细节见 [docs/INSTALL_FOR_AGENTS.md](docs/INSTALL_FOR_AGENTS.md)。
 
 </details>
 
 ## 支持的工具与模型
 
-| 客户端                       | 模型家族                 | 调用前缀    | 内置模型简写                                                   |
-| ---------------------------- | ------------------------ | ----------- | -------------------------------------------------------------- |
-| **Antigravity** (`agy`)      | Google · Gemini & Claude | `/cospan-*` | `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`                 |
-| **Codex** (`codex`)          | OpenAI · GPT             | `$cospan:*` | `sol`, `terra`, `astra`, `luna`                                |
-| **Claude Code** (`claude`)   | Anthropic · Claude       | `/cospan:*` | `sonnet`, `opus`, `haiku`, `fable`                             |
-| **DeepSeek Harness** (`dsh`) | DeepSeek 及自定义提供商  | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` |
-| **Grok Build** (`grok`)      | xAI · Grok               | `/cospan:*` | `build`, `fast`                                                |
+| 客户端                       | 模型家族                      | 调用前缀    | 内置模型简写                                                   |
+| ---------------------------- | ----------------------------- | ----------- | -------------------------------------------------------------- |
+| **Antigravity** (`agy`)      | Google · Gemini & Claude      | `/cospan-*` | `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`                 |
+| **Codex** (`codex`)          | OpenAI · GPT                  | `$cospan:*` | `sol`, `terra`, `astra`, `luna`                                |
+| **Claude Code** (`claude`)   | Anthropic · Claude            | `/cospan:*` | `sonnet`, `opus`, `haiku`, `fable`                             |
+| **DeepSeek Harness** (`dsh`) | DeepSeek 及自定义提供商       | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` |
+| **Grok Build** (`grok`)      | xAI · Grok                    | `/cospan:*` | `build`, `fast`                                                |
+| **Command Code** (`cmd`)     | Command Code · 已配置的提供商 | `/cospan-*` | 使用 Command Code 默认模型或显式模型 ID                        |
+
+Command Code 使用无交互模式。只读任务使用 `plan`，不会绕过权限；可写任务需要 `--unrestricted`，或在可信的全局、trajectory 或显式指定的配置中设置 `defaults.cmd.permissions: "unrestricted"`。仓库配置不能启用权限绕过。上游 CLI 在无交互模式下不绕过权限时会阻止写入。详见上游[无交互模式](https://commandcode.ai/docs/headless)、[权限](https://commandcode.ai/docs/permissions)和[插件](https://commandcode.ai/docs/plugins)文档。认证和提供商配置由 Command Code 管理；可通过 `cospan models --to cmd` 列出可用模型。
+
+如需允许 Command Code 父任务通过已安装的 Cospan 插件继续委派，请设置 `COSPAN_CMD_DELEGATION=1` 并授权父任务可写。子任务只能只读，必须位于同一工作区，活动分支不能重复使用同一 Harness，且最多包含四次 Harness 调用、每个父任务最多四个子任务。由其他受管理工作者启动的可写 Command Code 子任务还需要可信配置授权。插件安装在 `~/.commandcode/plugins/cospan`。可写子任务需要全局或 trajectory 配置授权。只读任务的上游 plan 模式允许在原生计划目录写入计划文件，并非操作系统沙箱。原生 Windows 使用 `cmdc` 或 `command-code`。CI 可使用 `COMMAND_CODE_API_KEY`，本机使用 `cmd login`。
+
+只读跨 Harness 工作流示例：在 Cospan 仓库中运行 `cospan flow examples/command-code-review.mjs --wait --prompt "Review the current changes"`。它并行运行 Command Code 和 Codex 并合并报告；两个 CLI 均需安装并完成认证。动态委派示例 `examples/command-code-orchestrate.mjs` 使用 Codex 作为负责人，Command Code 作为只读工作者。
+
+[实现工作流](examples/command-code-implementation.mjs)依次用 Claude 规划、Command Code 实现、Codex 审查、Command Code 在原会话修复问题，再交给 Antigravity 验证。使用专用 worktree，并在允许可写执行后运行 `cospan flow examples/command-code-implementation.mjs --unrestricted --wait --prompt "Describe the change"`。设置 `COSPAN_EXAMPLE_DYNAMIC_REVIEW=1` 可启用额外的动态只读审查。
 
 _后续还会陆续接入更多工具——Cospan 的驱动层设计得比较轻量，接入新的编程 Agent CLI 很方便。_
 
@@ -265,7 +281,7 @@ _更详细的架构取舍对比可参考深度介绍文中的 [Appendix：与常
 
 ### Claude Code 和 Codex 可以互相调用吗？
 
-可以。Cospan 支持 **Antigravity (`agy`)**、**OpenAI Codex (`codex`)**、**Claude Code (`claude`)**、**DeepSeek Harness (`dsh`)** 与 **Grok Build (`grok`)** 五端双向互调（例如在 Claude Code 里用 `/cospan:codex`，在 Codex 里用 `$cospan:claude` 或 `$cospan:agy`），同时也提供标准 stdio MCP 工具。
+可以。Cospan 支持 **Antigravity (`agy`)**、**OpenAI Codex (`codex`)**、**Claude Code (`claude`)**、**DeepSeek Harness (`dsh`)** 、**Grok Build (`grok`)** 与 **Command Code (`cmd`)** 双向互调（例如在 Claude Code 里用 `/cospan:codex`，在 Codex 里用 `$cospan:claude` 或 `$cospan:agy`），同时也提供标准 stdio MCP 工具。
 
 ### 怎么把 Claude Code、Codex、Antigravity 串成一个工作流？
 

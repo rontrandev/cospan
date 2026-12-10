@@ -10,7 +10,7 @@
   <a href="#cospan-flow"><img src="assets/badges/cospan-flow.svg" height="20" alt="cospan-flow: workflow"></a> <a href="LICENSE"><img src="assets/badges/license-mit.svg" height="20" alt="license: MIT"></a>
 </p>
 
-**Unified orchestration across coding agents — call Codex, Claude Code, Antigravity, DeepSeek Harness, and Grok Build from one another.**
+**Unified orchestration across coding agents — call Codex, Claude Code, Antigravity, DeepSeek Harness, Grok Build, and Command Code from one another.**
 A zero-dependency CLI, native host plugin, and stdio MCP server for background async delegation and programmable cross-harness workflows ([`cospan-flow`](#cospan-flow)).
 
 [![Cospan orchestration adapter connecting Antigravity, Codex, Claude Code, and DeepSeek Harness](assets/design.png)](assets/design.svg)
@@ -162,7 +162,7 @@ export default async ({ prompt: taskPrompt }) => {
 
 ## Install
 
-Requires **Node.js `>= 20.6`** plus whichever coding agent CLIs you want to connect (`agy`, `claude`, `codex`, `dsh`, `grok`).
+Requires **Node.js `>= 20.6`** plus whichever coding agent CLIs you want to connect (`agy`, `claude`, `codex`, `dsh`, `grok`, `cmd`).
 
 > [!TIP]
 > <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **Recommended — For agents:** Paste this into any coding agent to let it detect your environment, install Cospan, and verify CLI contracts automatically:
@@ -205,6 +205,13 @@ dsh plugin --profile desktop add github:keli-wen/cospan
 
 _(Or in the DeepSeek Harness desktop app: **Plugins** → install from `github:keli-wen/cospan`.)_
 
+**Command Code (`cmd`)**
+
+```bash
+git clone https://github.com/keli-wen/cospan.git ~/.cospan/repo
+node ~/.cospan/repo/bin/cospan.mjs install --host cmd
+```
+
 **Grok Build (`grok`)**
 
 ```bash
@@ -224,6 +231,7 @@ Restart Claude Code, Codex, or Grok Build afterwards so the plugin loads.
 - **OpenAI Codex (`codex`)**: `codex plugin marketplace upgrade && codex plugin add cospan@cospan`
 - **DeepSeek Harness (`dsh`)**: `dsh plugin --profile desktop add 'github:keli-wen/cospan#<tag-or-commit>'`
 - **Grok Build (`grok`)**: `grok plugin update cospan`
+- **Command Code (`cmd`)**: rerun `cospan install --host cmd`, then `/reload`. Use `cmd plugins remove cospan` to uninstall.
 
 Claude Code and Codex cache plugins by version and require a restart after upgrading. Run `node <cospan-repo>/bin/cospan.mjs doctor --check` (zero tokens) at any time to verify installed CLI binaries and flag contracts; see [docs/INSTALL_FOR_AGENTS.md](docs/INSTALL_FOR_AGENTS.md) for cache-refresh and Windows notes.
 
@@ -231,13 +239,49 @@ Claude Code and Codex cache plugins by version and require a restart after upgra
 
 ## Harnesses
 
-| Harness                      | Ecosystem                   | Invocation  | Built-in model shortcuts                                       |
-| ---------------------------- | --------------------------- | ----------- | -------------------------------------------------------------- |
-| **Antigravity** (`agy`)      | Google · Gemini & Claude    | `/cospan-*` | `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`                 |
-| **Codex** (`codex`)          | OpenAI · GPT                | `$cospan:*` | `sol`, `terra`, `astra`, `luna`                                |
-| **Claude Code** (`claude`)   | Anthropic · Claude          | `/cospan:*` | `sonnet`, `opus`, `haiku`, `fable`                             |
-| **DeepSeek Harness** (`dsh`) | DeepSeek & custom providers | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` |
-| **Grok Build** (`grok`)      | xAI · Grok                  | `/cospan:*` | `build`, `fast`                                                |
+| Harness                      | Ecosystem                          | Invocation  | Built-in model shortcuts                                       |
+| ---------------------------- | ---------------------------------- | ----------- | -------------------------------------------------------------- |
+| **Antigravity** (`agy`)      | Google · Gemini & Claude           | `/cospan-*` | `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`                 |
+| **Codex** (`codex`)          | OpenAI · GPT                       | `$cospan:*` | `sol`, `terra`, `astra`, `luna`                                |
+| **Claude Code** (`claude`)   | Anthropic · Claude                 | `/cospan:*` | `sonnet`, `opus`, `haiku`, `fable`                             |
+| **DeepSeek Harness** (`dsh`) | DeepSeek & custom providers        | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` |
+| **Grok Build** (`grok`)      | xAI · Grok                         | `/cospan:*` | `build`, `fast`                                                |
+| **Command Code** (`cmd`)     | Command Code · configured provider | `/cospan-*` | Uses Command Code's configured default or an explicit model ID |
+
+### Command Code target, host, and nested delegation
+
+As a **target**, `cmd` uses the installed Command Code CLI and its configured account, model, and provider. Run `cmd login` for local authentication or set `COMMAND_CODE_API_KEY` in CI. Use `cospan models --to cmd` to list native and configured BYOK models. Pass native model IDs verbatim and select a reasoning effort supported by that model. Use `CMD_BIN` for a custom executable path. On native Windows Cospan discovers `cmdc` or `command-code`, while WSL uses `cmd`. [Headless mode](https://commandcode.ai/docs/headless) · [BYOK](https://commandcode.ai/docs/byok) · [Windows](https://commandcode.ai/docs/windows)
+
+```bash
+cospan send --to cmd --readonly --prompt-file review.md --json
+cospan observe <job-id>
+cospan wait <job-id>
+cospan continue --id <job-id> --prompt "Check the edge case in the original review."
+```
+
+Read-only jobs use headless plan mode and safe mode for plugins and mods. The upstream plan policy allows a plan file under its own plans directory. Existing user MCP configuration and project hooks or MCP servers already approved through native trust remain subject to Command Code's policies. Writable jobs require an explicit `--unrestricted` or authorization in global, trajectory, or explicitly selected Cospan config. For example, to authorize a single workspace, initialize its out-of-tree config with `cospan config --init --trajectory` and set `{"defaults":{"cmd":{"permissions":"unrestricted"}}}` there. The flag authorizes native `--yolo`, which can edit files and run shell commands. Restricted writable jobs are unavailable. [Permissions](https://commandcode.ai/docs/permissions) · [Settings](https://commandcode.ai/docs/settings)
+
+As a **host**, Command Code loads the Cospan Agent Plugin installed by `cospan install --host cmd`. In an interactive session, use `/cospan-codex`, `/cospan-claude`, `/cospan-agy`, or another installed Cospan skill. The plugin exposes tools such as `mcp__cospan_cospan__cospan_send`. Existing hosts can send to `cmd` using the generic MCP tool arguments below. [Agent Plugins](https://commandcode.ai/docs/plugins)
+
+```json
+{
+  "cwd": "/absolute/path/to/repo",
+  "to": "cmd",
+  "readonly": true,
+  "prompt": "Review the current diff."
+}
+```
+
+For **nested delegation**, set `COSPAN_CMD_DELEGATION=1` before starting the Cospan host or launching the job. The flag loads the installed Cospan plugin in an authorized writable Cmd worker and skips other installed plugins. Native mods and already-approved hooks can still load in this mode. Cospan accepts only read-only, restricted descendants in the same workspace, with at most four children per worker, four harness turns in a branch, and no repeated harness. A writable Cmd child launched from another managed worker needs `defaults.cmd.permissions: "unrestricted"` in the global or trajectory config. These limits apply to Cospan-managed calls. A `--yolo` worker can run shell commands outside those calls.
+
+Run the [implementation Flow](examples/command-code-implementation.mjs) in a disposable or dedicated worktree with the four CLIs installed and authenticated. Claude plans, Command Code implements, Codex reviews, `refine()` continues the same Command Code session if a fix is needed, and Antigravity independently verifies the final diff.
+
+```bash
+cospan flow examples/command-code-implementation.mjs --unrestricted --wait \
+  --prompt "Implement a small change and verify the result"
+```
+
+Set `COSPAN_EXAMPLE_DYNAMIC_REVIEW=1` for an optional Codex-led spot check using a registered read-only Cmd worker. See also the [parallel review](examples/command-code-review.mjs) and [dynamic delegation](examples/command-code-orchestrate.mjs) flows.
 
 _More harnesses are on the way—Cospan's driver layer is designed to plug in additional coding agent CLIs cleanly._
 
@@ -251,12 +295,12 @@ Full peer stream logs live out-of-tree under `~/.cospan/trajectories/` so your r
 
 ## How Cospan Compares
 
-| Approach                                       | Representative Tools                         | Core Difference from Cospan                                                                                                                                                                                   |
-| :--------------------------------------------- | :------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **One-way bridge plugins**                     | `openai/codex-plugin-cc`, `agy-staff`        | Scoped to calling a single peer from one host (e.g., Claude Code → Codex). Cospan is **symmetric across all 5 harnesses**, adding batch `WaitAll`, unified worktree sidebars, and programmable `cospan-flow`. |
-| **Centralized agent workbenches**              | T3 Code, Orca, Multica, AgentsRoom           | Standalone desktop ADEs or web boards where humans switch sessions in a new UI. Cospan is a **decentralized plugin & CLI**: stay in your primary client and let your host agent dispatch peers on demand.     |
-| **API proxies & model routers**                | `claude-code-router`, `9router`, CLIProxyAPI | Swap raw model APIs behind one client shell, losing native tool loops and client-only capabilities. Cospan invokes official native headless CLIs locally, preserving full **`Model × Harness`** co-training.  |
-| **Manual Git worktrees & copy-paste handoffs** | Shell scripts, manual terminal tabs          | Humans manually copy prompts, watch runs, and relay diffs. Cospan automates non-blocking background runs (`send`/`wait`), bounded `<= 8 KiB` snapshots (`observe`), and multi-stage `cospan-flow` pipelines.  |
+| Approach                                       | Representative Tools                         | Core Difference from Cospan                                                                                                                                                                                       |
+| :--------------------------------------------- | :------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **One-way bridge plugins**                     | `openai/codex-plugin-cc`, `agy-staff`        | Scoped to calling a single peer from one host (e.g., Claude Code → Codex). Cospan is **symmetric across supported harnesses**, adding batch `WaitAll`, unified worktree sidebars, and programmable `cospan-flow`. |
+| **Centralized agent workbenches**              | T3 Code, Orca, Multica, AgentsRoom           | Standalone desktop ADEs or web boards where humans switch sessions in a new UI. Cospan is a **decentralized plugin & CLI**: stay in your primary client and let your host agent dispatch peers on demand.         |
+| **API proxies & model routers**                | `claude-code-router`, `9router`, CLIProxyAPI | Swap raw model APIs behind one client shell, losing native tool loops and client-only capabilities. Cospan invokes official native headless CLIs locally, preserving full **`Model × Harness`** co-training.      |
+| **Manual Git worktrees & copy-paste handoffs** | Shell scripts, manual terminal tabs          | Humans manually copy prompts, watch runs, and relay diffs. Cospan automates non-blocking background runs (`send`/`wait`), bounded `<= 8 KiB` snapshots (`observe`), and multi-stage `cospan-flow` pipelines.      |
 
 _For a deeper trade-off breakdown, see [Appendix: Comparison with Related Approaches](https://lastwhisper.dev/en/zen-of-harness-engineering/cospan-intro/#appendix-comparison-with-related-approaches)._
 
@@ -264,7 +308,7 @@ _For a deeper trade-off breakdown, see [Appendix: Comparison with Related Approa
 
 ### Can I call OpenAI Codex from Claude Code (and vice versa)?
 
-Yes. Cospan supports bidirectional, peer-to-peer delegation across **Antigravity (`agy`)**, **OpenAI Codex (`codex`)**, **Claude Code (`claude`)**, **DeepSeek Harness (`dsh`)**, and **Grok Build (`grok`)** via native host slash commands (`/cospan:codex` in Claude Code, `$cospan:claude` or `$cospan:agy` in Codex, `/cospan-*` in Antigravity and DSH) and its stdio MCP server.
+Yes. Cospan supports bidirectional, peer-to-peer delegation across **Antigravity (`agy`)**, **OpenAI Codex (`codex`)**, **Claude Code (`claude`)**, **DeepSeek Harness (`dsh`)**, **Grok Build (`grok`)**, and **Command Code (`cmd`)** via native host slash commands (`/cospan:codex` in Claude Code, `$cospan:claude` or `$cospan:agy` in Codex, `/cospan-*` in Antigravity and DSH) and its stdio MCP server.
 
 ### How do I orchestrate Claude Code, Codex, and Antigravity together in one workflow?
 
@@ -272,7 +316,7 @@ Use `/cospan-<harness>` for ad-hoc background dispatches, or save recurring mult
 
 ### Does Cospan require a new IDE, API keys, or reverse proxies?
 
-No. Cospan runs locally as a pure ESM Node.js CLI, native plugin, and MCP server on top of the official CLIs you already authenticate (`agy`, `codex`, `claude`, `dsh`, `grok`), reusing your existing subscriptions without proxying credentials.
+No. Cospan runs locally as a pure ESM Node.js CLI, native plugin, and MCP server on top of the official CLIs you already authenticate (`agy`, `codex`, `claude`, `dsh`, `grok`, `cmd`), reusing your existing subscriptions without proxying credentials.
 
 ### How does Cospan avoid bloating my main context window?
 

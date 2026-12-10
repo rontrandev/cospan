@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fixtureDelegate } from '../helpers/fixture-delegation.mjs';
 
 const argv = process.argv.slice(2);
 const isCodex = argv[0] === 'exec';
@@ -227,6 +228,9 @@ const INITIAL_EVAL_RULES = [
 ];
 
 function handleInitialEvalPrompt() {
+  if (process.env.FAKE_FLOW_CMD_REVIEW === '1') {
+    emitJsonVerdict({ verdict: 'revise', summary: 'Apply the fix', feedback: 'Fix the fixture' });
+  }
   if (prompt.includes('PASS_IMMEDIATELY')) {
     emitJsonVerdict({ verdict: 'pass', summary: 'Ready immediately' });
   }
@@ -317,6 +321,8 @@ function respondAndExit(text) {
   emitResponse(text);
   process.exit(0);
 }
+
+if (prompt === 'Nested worker') fixtureDelegate('agy', 'Final independent check', true);
 
 if (prompt.includes('TRIGGER_STEP_FAIL')) {
   process.stderr.write('Simulated analyst failure\n');

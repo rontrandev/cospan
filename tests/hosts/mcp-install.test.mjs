@@ -82,8 +82,13 @@ function assertVerbatimSkillContract(skillText, targetId) {
     );
   }
   assert.match(skillText, /verbatim/i);
-  assert.match(skillText, /Never guess or expand version numbers/i);
-  assert.match(skillText, /append effort suffixes/i);
+  if (targetId === 'cmd') {
+    assert.match(skillText, /cospan models --to cmd/);
+    assert.match(skillText, /Writes require user authorization/);
+  } else {
+    assert.match(skillText, /Never guess or expand version numbers/i);
+    assert.match(skillText, /append effort suffixes/i);
+  }
   assert.doesNotMatch(
     skillText,
     /gpt-6\.2-|gpt-6\.1-|gpt-6-|gpt-5\.3-codex-spark|gemini-3\.8-|gemini-4-|claude-opus-5-5|claude-sonnet-5-5|Opus 5\.5|Sonnet 5\.5|deepseek-flash|deepseek-v4-pro|deepseek-chat|deepseek-reasoner|grok-4\./
@@ -174,7 +179,7 @@ function assertAgyReferences(agyPluginDir, platform = process.platform) {
     liveSearchForbid
   );
   const agyFlow = fs.readFileSync(path.join(skillsRoot, 'cospan-flow', 'SKILL.md'), 'utf8');
-  assert.match(agyFlow, /Orchestrate `agy`, `codex`, `claude`, `dsh`, and `grok`/);
+  assert.match(agyFlow, /Orchestrate `agy`, `codex`, `claude`, `dsh`, `grok`, and `cmd`/);
   assert.match(agyFlow, /`grok\//);
   const agyDraw = fs.readFileSync(path.join(skillsRoot, 'cospan-codex/references/draw.md'), 'utf8');
   if (platform === 'win32') {
@@ -271,11 +276,12 @@ test('host installer mounts all detected targets and adheres to host schemas', a
       claude: mkTarget('claude', FAKE_CLAUDE, '2.1.322-fake'),
       dsh: mkTarget('dsh', FAKE_DSH, '0.2.2-rc.1-fake'),
       grok: mkTarget('grok', FAKE_GROK, '1.0.93-fake'),
+      cmd: mkTarget('cmd', 'fake-cmd', '1.96.1-fake'),
     };
 
     const agyPluginsRoot = path.join(tmp, 'agy-plugins');
     const agyRes = installForAgyHost({ discovered, pluginsRoot: agyPluginsRoot });
-    const targets = ['agy', 'codex', 'claude', 'dsh', 'grok'];
+    const targets = ['agy', 'codex', 'claude', 'dsh', 'grok', 'cmd'];
     assert.deepEqual(agyRes.skills, [
       ...targets.map((t) => `cospan-${t}`),
       'cospan-flow',
@@ -329,7 +335,6 @@ test('host installer mounts all detected targets and adheres to host schemas', a
       fs.readFileSync(path.join(codexPkgRoot, '.codex-plugin', 'plugin.json'), 'utf8')
     );
     assert.match(codexPlugin.description, /\$cospan:flow/);
-    assert.match(codexPlugin.description, /\$cospan:grok/);
     assertRenderedCodexSkills(codexPkgRoot);
 
     const mcpJson = JSON.parse(fs.readFileSync(path.join(codexPkgRoot, '.mcp.json'), 'utf8'));

@@ -12,6 +12,7 @@ import {
 } from './args.mjs';
 import { liveJobStatus, loadState, repoRoot, resolveJob } from '../runtime/jobs/store.mjs';
 import { launchDetachedJob } from '../runtime/jobs/worker.mjs';
+import { insideCmdWorker } from '../runtime/jobs/delegation.mjs';
 import { processTable, stopExecution } from '../runtime/jobs/process-tree.mjs';
 import { consumeCachedUpdateNotice, triggerBackgroundUpdateCheck } from './update-check.mjs';
 import { waitForSingleJob } from './lifecycle.mjs';
@@ -43,7 +44,7 @@ function maybeEmitUpdateNotice(config) {
 }
 
 export async function cmdSend(opts) {
-  if (!opts.to) die('`send` requires `--to <agy|codex|claude|dsh|grok>`');
+  if (!opts.to) die('`send` requires `--to <agy|codex|claude|dsh|grok|cmd>`');
   validatePermissionsFlags(opts);
   validateWaitFlags(opts);
   const prompt = readTaskPrompt(opts);
@@ -144,7 +145,10 @@ async function stopForegroundTree(child, killSignal, initialRows = null) {
   }
 }
 
-function runForegroundChild(spawnCmd, { cwd, stdinText, driverId, timeout, timeoutMs }) {
+function runForegroundChild(
+  spawnCmd,
+  { cwd, stdinText, driverId, timeout, timeoutMs, stdoutParser }
+) {
   return new Promise((resolve) => {
     const hasStdin = stdinText !== null && stdinText !== undefined;
     let child;
@@ -206,14 +210,14 @@ function runForegroundChild(spawnCmd, { cwd, stdinText, driverId, timeout, timeo
 
     const onSigterm = () => fail('ask interrupted by SIGTERM', 143, { killSignal: 'SIGTERM' });
 
-    const onChunk = (chunks, chunk) => {
+    const onChunk = (accept, chunk) => {
       if (settled) return;
       totalBytes += chunk.length;
       if (totalBytes > ASK_MAX_BUFFER_BYTES) {
         fail(`ask output exceeded maxBuffer (${ASK_MAX_BUFFER_BYTES} bytes)`);
         return;
       }
-      chunks.push(chunk);
+      accept(chunk);
     };
 
     child.once('error', (err) => {
@@ -236,8 +240,9 @@ function runForegroundChild(spawnCmd, { cwd, stdinText, driverId, timeout, timeo
       complete(code ?? exitCode, signal ?? exitSignal);
     });
 
-    child.stdout.on('data', (chunk) => onChunk(stdoutChunks, chunk));
-    child.stderr.on('data', (chunk) => onChunk(stderrChunks, chunk));
+    const acceptStdout = stdoutParser?.write || ((chunk) => stdoutChunks.push(chunk));
+    child.stdout.on('data', (chunk) => onChunk(acceptStdout, chunk));
+    child.stderr.on('data', (chunk) => onChunk((data) => stderrChunks.push(data), chunk));
     child.stdout.on('error', (err) => fail(`ask stdout error: ${err.message}`));
     child.stderr.on('error', (err) => fail(`ask stderr error: ${err.message}`));
 
@@ -260,17 +265,20 @@ function runForegroundChild(spawnCmd, { cwd, stdinText, driverId, timeout, timeo
 
 async function executeForegroundAsk(driver, binary, inv, workspace, timeout, timeoutMs) {
   const spawnCmd = buildSpawnCommand(binary, inv.args);
+  const stdoutParser = driver.createForegroundOutput?.();
   const res = await runForegroundChild(spawnCmd, {
     cwd: inv.cwd || workspace,
     stdinText: inv.stdinText,
     driverId: driver.id,
     timeout,
     timeoutMs,
+    stdoutParser,
   });
   if (res.failure) die(res.failure.message, res.failure.code);
   let parsed;
   try {
-    parsed = driver.parseForegroundOutput({
+    const parse = stdoutParser?.finish || driver.parseForegroundOutput;
+    parsed = parse({
       stdout: res.stdout,
       stderr: res.stderr,
       exitCode: res.exitCode,
@@ -289,7 +297,8 @@ async function executeForegroundAsk(driver, binary, inv, workspace, timeout, tim
 }
 
 export async function cmdAsk(opts) {
-  if (!opts.to) die('`ask` requires `--to <agy|codex|claude|dsh|grok>`');
+  if (insideCmdWorker()) die('Use send --readonly and wait for delegated Command Code turns.');
+  if (!opts.to) die('`ask` requires `--to <agy|codex|claude|dsh|grok|cmd>`');
   validatePermissionsFlags(opts);
   const driver = getDriver(opts.to);
   const binary = resolveTargetBinary(driver.id);
@@ -302,9 +311,10 @@ export async function cmdAsk(opts) {
   const timeoutMs = durationToMs(timeout);
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) die(`invalid --timeout "${timeout}"`);
 
-  const workspace = repoRoot(process.cwd());
+  const root = repoRoot(process.cwd());
+  const workspace = driver.id === 'cmd' ? process.cwd() : root;
   const { config } = loadEffectiveConfig({
-    workspaceRoot: workspace,
+    workspaceRoot: root,
     explicitConfigPath: opts.config,
   });
   const permissions = resolveEffectivePermissions(config, driver.id, {
@@ -472,7 +482,7 @@ export async function cmdRestart(opts) {
     raw: spec.raw,
     model: opts.model,
     effort: opts.effort,
-    prior: spec,
+    prior: prev,
     timeout,
     restartedFrom: prev.id,
     cwd: targetCwd,

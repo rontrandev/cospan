@@ -8,7 +8,7 @@ You are a coding agent asked to install, upgrade, or verify **Cospan**. Follow t
 ## 0. Prerequisites
 
 1. **Node.js `>= 20.6` and `git`** — verify `node --version` and `git --version`. Cospan uses pure ESM with zero runtime dependencies.
-2. **Target harness CLIs (`agy`, `claude`, `codex`, `dsh`, `grok`)** — check which CLIs are installed and authenticated on this machine (`command -v agy claude codex dsh grok` on macOS/Linux, or `Get-Command agy, claude, codex, dsh, grok` in PowerShell). Cospan only needs the host you run in plus whichever peer harnesses the user wants to delegate to.
+2. **Target harness CLIs (`agy`, `claude`, `codex`, `dsh`, `grok`, `cmd`)** — check which CLIs are installed and authenticated on this machine (`command -v agy claude codex dsh grok cmd` on macOS/Linux, or `Get-Command agy, claude, codex, dsh, grok, cmd` in PowerShell). Cospan only needs the host you run in plus whichever peer harnesses the user wants to delegate to.
    - **Never install or authenticate missing target CLIs yourself.** If a target CLI the user wants is missing or unauthenticated, tell them how to install/sign in to that CLI and let them handle it.
 
 ## 1. Detect Which Host Harness You Are Running In
@@ -20,6 +20,7 @@ Follow the section matching the host harness you are currently running inside (o
 - **OpenAI Codex (`codex`)** — you use `$cospan:*` skills, `AGENTS.md`, and `codex plugin` → **Section 2c**
 - **DeepSeek Harness (`dsh`)** — you run inside DeepSeek Harness (Desktop or Web), have `plugin_manager` or `dsh plugin`, and invoke `/cospan-*` skills → **Section 2d**
 - **Grok Build (`grok`)** — you run inside xAI Grok Build CLI and manage plugins via `grok plugin` → **Section 2e**
+- **Command Code (`cmd`)** — you run inside Command Code and manage plugins via `cmd plugins` → **Section 2f**
 
 ## 2a. Antigravity (`agy`) — Install / Upgrade
 
@@ -39,7 +40,7 @@ Follow the section matching the host harness you are currently running inside (o
   node "$HOME\.cospan\repo\bin\cospan.mjs" install --host agy
   ```
 
-`install --host agy` detects installed peer CLIs (`agy`, `codex`, `claude`, `dsh`, `grok`), writes `~/.gemini/config/plugins/cospan/` (skills `cospan-<target>` + `cospan-flow` + `cospan-jobs` + sidecar `cospan_board`), and initializes `~/.cospan/config.json` and `~/.cospan/targets.json`. Pass `--force` if the user wants skills mounted even for targets not yet installed.
+`install --host agy` detects installed peer CLIs (`agy`, `codex`, `claude`, `dsh`, `grok`, `cmd`), writes `~/.gemini/config/plugins/cospan/` (skills `cospan-<target>` + `cospan-flow` + `cospan-jobs` + sidecar `cospan_board`), and initializes `~/.cospan/config.json` and `~/.cospan/targets.json`. Pass `--force` if the user wants skills mounted even for targets not yet installed.
 
 **Upgrade** an existing `~/.cospan/repo` install:
 
@@ -147,6 +148,12 @@ grok plugin update cospan
 
 Restart Grok Build afterwards so the bundled `skills/` and `cospan` MCP server load cleanly into the active session.
 
+## 2f. Command Code (`cmd`) — Install / Upgrade
+
+Clone or update a Cospan checkout, then run `node <cospan-root>/bin/cospan.mjs install --host cmd`. Check the registration result and use `/reload` or restart Command Code to load the skills and MCP tools. Rerun the same install command to upgrade. If the installer detects local edits to the managed bundle, save those edits before replacing the bundle. To uninstall, run `cmd plugins remove cospan` (`cmdc plugins remove cospan` on native Windows). Run `cmd login` if the executable reports missing authentication. In CI, set `COMMAND_CODE_API_KEY` through the environment. For insufficient credits, check the Command Code plan or the configured BYOK provider balance.
+
+Command Code headless writable jobs require explicit unrestricted authorization (`--unrestricted` or a trusted configuration); read-only jobs use plan mode. Nested delegation from Command Code requires `COSPAN_CMD_DELEGATION=1` and an authorized writable parent. See the [README](../README.md#harnesses) for scope limits and runnable Flow examples.
+
 ## 3. Verification & Optional Smoke Test
 
 1. **Zero-token CLI & contract verification (run this automatically):**
@@ -157,7 +164,7 @@ Restart Grok Build afterwards so the bundled `skills/` and `cospan` MCP server l
    ```
 
    This probes installed peer binaries and verifies `--help` CLI flag contracts without spending any model tokens.
-   - If a peer CLI shows `NOT FOUND` even though it is installed in a non-standard path, tell the user they can set `AGY_BIN` / `CODEX_BIN` / `CLAUDE_BIN` / `DSH_BIN` / `GROK_BIN` or pin binaries via `cospan install`.
+   - If a peer CLI shows `NOT FOUND` even though it is installed in a non-standard path, tell the user they can set `AGY_BIN` / `CODEX_BIN` / `CLAUDE_BIN` / `DSH_BIN` / `GROK_BIN` / `CMD_BIN` or pin binaries via `cospan install`.
 
 2. **Optional live smoke test (ask the user before spending model quota):**
    After restarting the host harness (or invoking `cospan` directly), ask the user if they want to run a quick zero-tool check on a target of their choice:
@@ -176,6 +183,6 @@ Restart Grok Build afterwards so the bundled `skills/` and `cospan` MCP server l
 Summarize cleanly in the user's language:
 
 1. Whether install/upgrade succeeded (and from GitHub or a local checkout).
-2. The `doctor --check` inventory (which of `agy`, `codex`, `claude`, `dsh`, `grok` are `READY` vs `NOT FOUND`).
+2. The `doctor --check` inventory (which of `agy`, `codex`, `claude`, `dsh`, `grok`, `cmd` are `READY` vs `NOT FOUND`).
 3. Whether the user needs to **restart/reload** their host client before using `/cospan-*` / `/cospan:*` / `$cospan:*`.
 4. Offer the optional live smoke test if not already run.

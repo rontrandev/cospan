@@ -18,6 +18,13 @@ import {
 } from '../targets/config.mjs';
 import { die, durationToMs } from './contract.mjs';
 import {
+  checkDelegationAdmission,
+  checkDelegationRequest,
+  cmdDelegationPlugin,
+  inheritedDelegation,
+  workerLineage,
+} from './delegation.mjs';
+import {
   finishJob,
   makeJobId,
   repoRoot,
@@ -57,6 +64,48 @@ function resolveRequiredTargetBinary(driver) {
   return binary;
 }
 
+function resolveJobLaunchPolicy({
+  root,
+  explicitConfigPath,
+  target,
+  readonly,
+  permissions,
+  conversationId,
+  prior,
+  cwd,
+}) {
+  const lineage = inheritedDelegation();
+  const { config, overrides } = loadEffectiveConfig({ workspaceRoot: root, explicitConfigPath });
+  checkDelegationRequest({ target, root, readonly, lineage });
+  const configuredPermissions = resolveEffectivePermissions(config, target);
+  const effectivePermissions = lineage?.targets.includes('cmd')
+    ? 'restricted'
+    : permissions || configuredPermissions;
+  if (
+    target === 'cmd' &&
+    !readonly &&
+    (effectivePermissions !== 'unrestricted' ||
+      (lineage &&
+        (configuredPermissions !== 'unrestricted' ||
+          overrides['defaults.cmd.permissions']?.scope === 'explicit')))
+  ) {
+    die(
+      'Command Code headless writes require --unrestricted or trusted defaults.cmd.permissions. ' +
+        'Dispatch from another worker requires the trusted configuration setting.'
+    );
+  }
+  const pluginDir = cmdDelegationPlugin({ target, readonly, permissions: effectivePermissions });
+  if (
+    target === 'cmd' &&
+    conversationId &&
+    prior?.cwd &&
+    fs.realpathSync(cwd) !== fs.realpathSync(prior.cwd)
+  ) {
+    die('Command Code continuation requires the original working directory.');
+  }
+  return { config, effectivePermissions, lineage, pluginDir };
+}
+
 export function launchDetachedJob(opts) {
   const {
     target,
@@ -81,8 +130,16 @@ export function launchDetachedJob(opts) {
   const driver = getDriver(target);
   const binary = resolveRequiredTargetBinary(driver);
   const root = repoRoot(cwd);
-  const { config } = loadEffectiveConfig({ workspaceRoot: root, explicitConfigPath });
-  const effectivePermissions = permissions || resolveEffectivePermissions(config, driver.id);
+  const { config, effectivePermissions, lineage, pluginDir } = resolveJobLaunchPolicy({
+    root,
+    explicitConfigPath,
+    target: driver.id,
+    readonly,
+    permissions,
+    conversationId,
+    prior,
+    cwd,
+  });
   const resolvedCfg = resolveJobModelAndEffort({ driver, model, effort, config, prior });
   const id = makeJobId(driver.id);
   const paths = buildJobArtifactPaths(path.join(workspaceStateDir(root), 'jobs'), id);
@@ -109,27 +166,55 @@ export function launchDetachedJob(opts) {
     continued_from: continuedFrom,
     restarted_from: restartedFrom,
     ...(env ? { env } : {}),
+    ...(lineage ? { delegation_lineage: lineage } : {}),
+    ...(pluginDir ? { cmd_plugin_dir: pluginDir } : {}),
     root,
     created_at: new Date().toISOString(),
   };
-  fs.writeFileSync(paths.spec_file, JSON.stringify(spec, null, 2) + '\n');
+  return startDetachedJob({ spec, baseMeta, paths, prior, lineage });
+}
 
-  const child = spawnDetachedWorkerProcess(id, cwd, paths.log_file);
-  const record = buildInitialJobRecord({
-    id,
-    driverId: driver.id,
-    baseMeta,
-    pid: child.pid,
-    conversationId,
-    continuedFrom,
-    restartedFrom,
-    paths,
-  });
+function startDetachedJob({ spec, baseMeta, paths, prior, lineage }) {
+  const { id, target, cwd, root, conversation_id: conversationId } = spec;
 
+  function spawnJob(parent) {
+    if (parent) {
+      Object.assign(baseMeta, parent);
+      Object.assign(spec, parent);
+    }
+    fs.writeFileSync(paths.spec_file, JSON.stringify(spec, null, 2) + '\n');
+    const child = spawnDetachedWorkerProcess(id, cwd, paths.log_file);
+    return buildInitialJobRecord({
+      id,
+      driverId: target,
+      baseMeta,
+      pid: child.pid,
+      conversationId,
+      continuedFrom: spec.continued_from,
+      restartedFrom: spec.restarted_from,
+      paths,
+    });
+  }
+
+  if (lineage?.targets.includes('cmd') || (target === 'cmd' && (conversationId || lineage))) {
+    return updateState((state) => {
+      const parent = checkDelegationAdmission(state.jobs, {
+        id,
+        target,
+        conversationId,
+        prior,
+        lineage,
+      });
+      const record = spawnJob(parent);
+      state.jobs.push(record);
+      return record;
+    }, root);
+  }
+
+  const record = spawnJob(null);
   updateState((state) => {
     state.jobs.push(record);
   }, root);
-
   return record;
 }
 
@@ -213,8 +298,17 @@ function buildWorkerTargetEnv(spec) {
   const flowEnv = spec.flow_id
     ? { COSPAN_FLOW_ID: spec.flow_id, COSPAN_PARENT_JOB_ID: spec.id }
     : null;
-  if (!flowEnv && !spec.env) return process.env;
-  return { ...process.env, ...flowEnv, ...spec.env };
+  const env = {
+    ...process.env,
+    ...flowEnv,
+    ...spec.env,
+    COSPAN_WORKER_LINEAGE: workerLineage(spec),
+  };
+  if (spec.target === 'cmd' || spec.delegation_lineage?.targets.includes('cmd')) {
+    env.COSPAN_PARENT_JOB_ID = spec.id;
+    env.COSPAN_CALLER_HOST = spec.target;
+  }
+  return env;
 }
 
 export async function cmdWorker(jobId) {
@@ -238,13 +332,21 @@ export async function cmdWorker(jobId) {
         model: spec.model,
         effort: spec.effort,
         timeout: spec.timeout,
-        workspace: spec.root,
+        workspace: driver.id === 'cmd' ? spec.cwd : spec.root,
+        pluginDir: spec.cmd_plugin_dir,
         readonly: spec.readonly,
         permissions: spec.permissions || 'unrestricted',
         conversationId: spec.conversation_id,
       });
       const spawnCmd = buildSpawnCommand(spec.binary, inv.args);
-      const rememberSession = (convId) => rememberWorkerSession(jobId, driver.id, convId, root);
+      const rememberSession = (convId) => {
+        if (driver.id === 'cmd' && spec.conversation_id && convId !== spec.conversation_id) {
+          throw new Error(
+            'Command Code returned a different native session ID during continuation.'
+          );
+        }
+        rememberWorkerSession(jobId, driver.id, convId, root);
+      };
 
       const runResult = await runStreaming({
         driver,

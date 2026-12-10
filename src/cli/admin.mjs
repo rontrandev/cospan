@@ -1,11 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { checkAllInstalledContracts } from '../runtime/drivers/contract-check.mjs';
 import { getDriver, listActiveTargetIds } from '../runtime/drivers/index.mjs';
 import { runInstall } from '../hosts/install/installer.mjs';
 import { excerpt } from '../runtime/observation.mjs';
-import { buildSpawnCommand, discoverAllTargets } from '../runtime/targets/registry.mjs';
+import {
+  buildSpawnCommand,
+  discoverAllTargets,
+  resolveTargetBinary,
+} from '../runtime/targets/registry.mjs';
 import {
   cospanHomeDir,
   globalConfigFilePath,
@@ -242,20 +246,23 @@ export function cmdConfig(opts) {
 }
 
 function formatCodexRegistrationStatus(reg) {
-  if (!reg.attempted) return 'skipped';
+  if (!reg.attempted) return reg.stderr ? `WARN (${reg.stderr})` : 'skipped';
   return reg.ok ? 'OK' : 'WARN (see --json)';
 }
 
 export function cmdInstall(opts) {
   const host = (opts.host || 'all').toLowerCase();
-  if (!['all', 'agy', 'codex'].includes(host)) {
-    die(`invalid --host "${opts.host}" (expected all|agy|codex)`);
+  if (!['all', 'agy', 'codex', 'cmd'].includes(host)) {
+    die(`invalid --host "${opts.host}" (expected all|agy|codex|cmd)`);
   }
   const outcome = runInstall({
     host,
     force: Boolean(opts.force),
     registerWithCodexCli: !opts.noCodexCli,
   });
+  if (host === 'cmd' && !outcome.results[0]?.registration?.ok) {
+    process.exitCode = 1;
+  }
 
   if (opts.json) {
     process.stdout.write(JSON.stringify(outcome, null, 2) + '\n');
@@ -273,6 +280,12 @@ export function cmdInstall(opts) {
         `Installed Antigravity host bundle -> ${r.pluginDir}\n` +
           `  skills: ${r.skills.join(', ')}\n`
       );
+    } else if (r.host === 'cmd') {
+      process.stdout.write(
+        `Generated Command Code host bundle -> ${r.bundleRoot}\n` +
+          `  skills: ${r.skills.join(', ')}\n` +
+          `  cmd plugin registration: ${formatCodexRegistrationStatus(r.registration)}\n`
+      );
     } else if (r.host === 'codex') {
       const regStatus = formatCodexRegistrationStatus(r.registration);
       process.stdout.write(
@@ -284,4 +297,22 @@ export function cmdInstall(opts) {
   }
   const { overrides } = loadEffectiveConfig({ workspaceRoot: repoRoot() });
   printStaleOverridesWarning(detectStaleConfigOverrides(overrides));
+}
+
+export function cmdModels(opts) {
+  if (String(opts.to).toLowerCase() !== 'cmd') die('`models` requires `--to cmd`.');
+  const binary = resolveTargetBinary('cmd');
+  if (!binary) die(getDriver('cmd').installHint);
+  const inv = buildSpawnCommand(binary, ['--no-auto-update', '--list-models']);
+  const result = spawnSync(inv.cmd, inv.args, {
+    encoding: 'utf8',
+    timeout: 30_000,
+    maxBuffer: 2 * 1024 * 1024,
+    windowsHide: true,
+    windowsVerbatimArguments: inv.windowsVerbatimArguments,
+  });
+  if (result.error || result.status !== 0) {
+    die(result.error?.message || result.stderr?.trim() || 'Command Code model discovery failed.');
+  }
+  process.stdout.write(result.stdout);
 }

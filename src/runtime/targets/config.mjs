@@ -9,6 +9,7 @@ export const TARGET_MODEL_SHORTCUTS = {
   claude: ['sonnet', 'opus', 'haiku', 'fable'],
   dsh: ['flash', 'pro', 'v4.1-flash', 'v4-pro'],
   grok: ['build', 'fast'],
+  cmd: [],
 };
 
 export const TARGET_EFFORTS = {
@@ -25,6 +26,7 @@ export const TARGET_EFFORTS = {
   dsh: {
     values: ['off', 'low', 'high', 'max'],
   },
+  cmd: { values: ['off', 'low', 'medium', 'high', 'xhigh', 'max'] },
   grok: {
     values: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
   },
@@ -57,6 +59,13 @@ export const BUILTIN_CONFIG = {
       askModel: 'inherit',
       askEffort: 'inherit',
       provider: 'deepseek-official',
+    },
+    cmd: {
+      permissions: 'restricted',
+      model: 'inherit',
+      effort: 'inherit',
+      askModel: 'inherit',
+      askEffort: 'inherit',
     },
     grok: {
       model: 'inherit',
@@ -102,6 +111,7 @@ export const BUILTIN_CONFIG = {
       pro: 'deepseek-v4-pro',
       'v4-pro': 'deepseek-v4-pro',
     },
+    cmd: {},
     grok: {
       build: 'grok-4.7',
       fast: 'grok-4.7-build-fast',
@@ -178,8 +188,18 @@ function mergeGroupWithProvenance({
   keys,
 }) {
   if (!incomingGroup || typeof incomingGroup !== 'object') return;
-  for (const [targetId, vals] of Object.entries(incomingGroup)) {
-    if (!vals || typeof vals !== 'object' || Array.isArray(vals)) continue;
+  for (const [targetId, incomingVals] of Object.entries(incomingGroup)) {
+    if (!incomingVals || typeof incomingVals !== 'object' || Array.isArray(incomingVals)) continue;
+    let vals = incomingVals;
+    if (
+      scope === 'workspace' &&
+      prefix === 'defaults' &&
+      targetId === 'cmd' &&
+      vals.permissions === 'unrestricted'
+    ) {
+      vals = { ...vals };
+      delete vals.permissions;
+    }
     targetGroup[targetId] = { ...(targetGroup[targetId] || {}), ...vals };
     for (const [k, v] of Object.entries(vals)) {
       const dotted = `${prefix}.${targetId}.${k}`;
@@ -290,6 +310,7 @@ export function resolveEffectivePermissions(
   if (unrestricted) return 'unrestricted';
   const targetPerm = targetId ? config?.defaults?.[targetId]?.permissions : null;
   if (isPermissionMode(targetPerm)) return targetPerm;
+  if (targetId === 'cmd') return 'restricted';
   if (isPermissionMode(config?.permissions)) return config.permissions;
   return 'unrestricted';
 }

@@ -70,6 +70,17 @@ const CANDIDATE_SPECS = {
       '/opt/homebrew/bin/dsh',
     ],
   },
+  cmd: {
+    envVar: 'CMD_BIN',
+    binName: process.platform === 'win32' ? 'cmdc' : 'cmd',
+    phase: 1,
+    winProgramSubpath: ['Command Code', 'bin', 'cmdc'],
+    posixFallbacks: (home) => [
+      path.join(home, '.local', 'bin', 'cmd'),
+      '/opt/homebrew/bin/cmd',
+      '/usr/local/bin/cmd',
+    ],
+  },
   grok: {
     envVar: 'GROK_BIN',
     binName: 'grok',
@@ -132,16 +143,21 @@ function fallbackCandidates(spec, platform = process.platform) {
 }
 
 export function resolveTargetBinary(targetId) {
+  if (!Object.hasOwn(CANDIDATE_SPECS, targetId)) return null;
   const spec = CANDIDATE_SPECS[targetId];
-  if (!spec) return null;
 
+  const isSystemCmd = (binary) =>
+    targetId === 'cmd' &&
+    process.platform === 'win32' &&
+    /(?:^|[\\/])cmd(?:\.exe)?[. "]*$/i.test(binary.trim());
   const fromEnv = process.env[spec.envVar];
-  if (fromEnv) return fromEnv;
+  if (fromEnv) return isSystemCmd(fromEnv) ? null : fromEnv;
 
   const pinned = loadPinnedTargets()[targetId]?.binary;
-  if (pinned && isExecutableFile(pinned)) return pinned;
+  if (pinned && !isSystemCmd(pinned) && isExecutableFile(pinned)) return pinned;
 
-  const fromPath = whichBinary(spec.binName);
+  const fromPath =
+    whichBinary(spec.binName) || (targetId === 'cmd' ? whichBinary('command-code') : null);
   if (fromPath) return fromPath;
 
   for (const stem of fallbackCandidates(spec)) {

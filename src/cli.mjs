@@ -1,6 +1,6 @@
 import { die, durationToMs, JOB_EXIT_CODES } from './runtime/jobs/contract.mjs';
 import { parseCliArgs, printHelp } from './cli/args.mjs';
-import { cmdConfig, cmdDoctor, cmdInstall } from './cli/admin.mjs';
+import { cmdConfig, cmdDoctor, cmdInstall, cmdModels } from './cli/admin.mjs';
 import { cmdAsk, cmdContinue, cmdRestart, cmdSend } from './cli/dispatch.mjs';
 import { cmdCancel, cmdObserve, cmdResult, cmdStatus, cmdWait } from './cli/lifecycle.mjs';
 import { repoRoot, workspaceStateDir } from './runtime/jobs/store.mjs';
@@ -23,6 +23,7 @@ const SUBCOMMAND_HANDLERS = {
   config: cmdConfig,
   doctor: cmdDoctor,
   install: cmdInstall,
+  models: cmdModels,
   _update_check: () => checkForUpdate(),
   _worker: (opts) => cmdWorker(opts._[0]),
   _flow_worker: async (opts) => (await import('./cli/flow.mjs')).cmdFlowWorker(opts._[0]),

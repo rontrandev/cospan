@@ -2,6 +2,7 @@ import { agyDriver } from './agy.mjs';
 import { claudeDriver } from './claude.mjs';
 import { codexDriver } from './codex.mjs';
 import { dshDriver } from './dsh.mjs';
+import { cmdDriver } from './cmd.mjs';
 import { grokDriver } from './grok.mjs';
 
 export const DRIVERS = {
@@ -10,14 +11,15 @@ export const DRIVERS = {
   claude: claudeDriver,
   dsh: dshDriver,
   grok: grokDriver,
+  cmd: cmdDriver,
 };
 
 export function getDriver(targetId) {
   if (!targetId) {
-    throw new Error('missing target harness: pass `--to <agy|codex|claude|dsh|grok>`');
+    throw new Error('missing target harness: pass `--to <agy|codex|claude|dsh|grok|cmd>`');
   }
   const id = String(targetId).toLowerCase();
-  if (DRIVERS[id]) return DRIVERS[id];
+  if (Object.hasOwn(DRIVERS, id)) return DRIVERS[id];
   throw new Error(
     `unknown target "${targetId}" (active targets: ${Object.keys(DRIVERS).join(', ')})`
   );

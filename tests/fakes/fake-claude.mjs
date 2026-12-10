@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
+import { fixtureDelegate } from '../helpers/fixture-delegation.mjs';
 
 const HELP_TEXT = [
   '--print --output-format --verbose --add-dir --resume --model --effort',
@@ -90,6 +91,7 @@ if (process.env.FAKE_CLAUDE_UNAUTH === '1') {
 }
 
 const prompt = st.promptArg !== null ? st.promptArg : fs.readFileSync(0, 'utf8');
+if (prompt === 'fixture:start-cmd-chain') fixtureDelegate('cmd', 'fixture:nested', false);
 const sessionId = st.resumeId || 'claude-sess-777';
 const delayMs = Number(process.env.FAKE_CLAUDE_DELAY_MS || 0);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

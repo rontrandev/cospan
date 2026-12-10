@@ -2,7 +2,7 @@ import { formatTextOutcome, runCliAsync, validateToolCwd } from './exec.mjs';
 import { FLOW_MCP_TOOL, runFlowMcpTool } from './flow-tool.mjs';
 
 // Standalone copy (installer.mjs copies src/mcp/ verbatim into Codex plugins); revisit if bundled.
-const TARGET_ENUM = ['agy', 'codex', 'claude', 'dsh', 'grok'];
+const TARGET_ENUM = ['agy', 'codex', 'claude', 'dsh', 'grok', 'cmd'];
 // Exact union of TARGET_EFFORTS values across all drivers (asserted in mcp-install.test.mjs).
 const EFFORT_ENUM = ['off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 const CWD_PROP = {
@@ -21,7 +21,8 @@ const EFFORT_PARAM_DESC =
   'codex: none|minimal|low|medium|high|xhigh|max|ultra; ' +
   'claude: low|medium|high|xhigh|max; ' +
   'dsh: off|low|high|max; ' +
-  'grok: none|minimal|low|medium|high|xhigh|max. ' +
+  'grok: none|minimal|low|medium|high|xhigh|max; ' +
+  'cmd: off|low|medium|high|xhigh|max (model-dependent). ' +
   'Pass only values supported by the chosen target.';
 
 export const TOOLS = [
@@ -29,7 +30,7 @@ export const TOOLS = [
     name: 'cospan_send',
     description:
       'Launch an asynchronous background delegation job to an external headless harness ' +
-      '(`agy`, `codex`, `claude`, `dsh`, or `grok`). Returns immediately with `job_id`; ' +
+      '(`agy`, `codex`, `claude`, `dsh`, `grok`, or `cmd`). Returns immediately with `job_id`; ' +
       'call `cospan_wait` next to collect its output.',
     inputSchema: {
       type: 'object',
@@ -41,13 +42,14 @@ export const TOOLS = [
           type: 'boolean',
           description:
             'Set true for read-only inspection/review/research; ' +
-            'false (default) allows workspace edits.',
+            'Command Code writes require explicit unrestricted permissions.',
         },
         restricted: {
           type: 'boolean',
           description:
-            'Set true to opt into OS sandboxing; ' +
-            'false/omitted uses cospan config default ("unrestricted").',
+            'Set true to request restricted permissions. Command Code supports read-only jobs ' +
+            'in this mode. ' +
+            'false requests unrestricted permissions. Omit to use the effective target config.',
         },
         raw: {
           type: 'boolean',
@@ -114,7 +116,7 @@ export const TOOLS = [
     name: 'cospan_continue',
     description:
       'Continue a previous job in its native target conversation/thread (`--conversation` in ' +
-      'agy, `exec resume` in codex, `--resume` in claude/grok, `--session-id` in dsh). Pass ' +
+      'agy, `exec resume` in codex, `--resume` in claude/grok/cmd, `--session-id` in dsh). Pass ' +
       'either `id` or `last: true`. Returns a new linked `job_id`; collect it with `cospan_wait`.',
     inputSchema: {
       type: 'object',
@@ -134,7 +136,7 @@ export const TOOLS = [
         prompt: { type: 'string', description: 'Delta follow-up prompt for the resumed session.' },
         restricted: {
           type: 'boolean',
-          description: 'Optional override to opt into OS sandboxing on the continued turn.',
+          description: 'Optional permission override for the continued turn.',
         },
         model: { type: 'string', description: MODEL_PARAM_DESC },
         effort: { type: 'string', enum: EFFORT_ENUM, description: EFFORT_PARAM_DESC },
@@ -183,7 +185,7 @@ export const TOOLS = [
     name: 'cospan_ask',
     description:
       'Run a fast, synchronous, read-only foreground Q&A check against ' +
-      '`agy`, `codex`, `claude`, `dsh`, or `grok`.',
+      '`agy`, `codex`, `claude`, `dsh`, `grok`, or `cmd`.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -192,7 +194,7 @@ export const TOOLS = [
         prompt: { type: 'string', description: 'Short question to ask.' },
         restricted: {
           type: 'boolean',
-          description: 'Optional override to opt into OS sandboxing.',
+          description: 'Optional permission override.',
         },
         model: { type: 'string', description: MODEL_PARAM_DESC },
         effort: { type: 'string', enum: EFFORT_ENUM, description: EFFORT_PARAM_DESC },

@@ -77,6 +77,31 @@ export function parseJsonStdout(stdout, { selectArray = null, unwrapLine = null 
   return null;
 }
 
+export function createForegroundNdjson(driver) {
+  const session = driver.createStreamSession();
+  const parser = createParser(session.acceptEvent, session.warn);
+  return {
+    write: parser.write,
+    finish({ stdout = '', stderr, exitCode, signal = null }) {
+      parser.end();
+      session.writeStderr(stderr);
+      const { payload, streamFailure, native } = session.finalize({ exitCode, signal });
+      if (!payload) {
+        const heading = `${driver.id} ask did not return a completed turn (exit ${exitCode})`;
+        throw Object.assign(new Error(streamFailure || `${heading}: ${stderr || stdout}`), {
+          native,
+        });
+      }
+      return {
+        response: payload.response,
+        conversationId: payload.conversation_id,
+        usage: payload.usage,
+        native,
+      };
+    },
+  };
+}
+
 export function replayForegroundNdjson({
   driver,
   stdout,
@@ -86,24 +111,9 @@ export function replayForegroundNdjson({
   cleanStderr = null,
 }) {
   const detail = cleanStderr ? cleanStderr(stderr) : stderr;
-  const session = driver.createStreamSession();
-  const parser = createParser(session.acceptEvent, session.warn);
+  const parser = createForegroundNdjson(driver);
   parser.write(Buffer.from(stdout || '', 'utf8'));
-  parser.end();
-  session.writeStderr(detail);
-  const { payload, streamFailure, native } = session.finalize({ exitCode, signal });
-  if (!payload) {
-    const message =
-      streamFailure ||
-      `${driver.id} ask did not return a completed turn (exit ${exitCode}): ${detail || stdout}`;
-    throw Object.assign(new Error(message), { native });
-  }
-  return {
-    response: payload.response,
-    conversationId: payload.conversation_id,
-    usage: payload.usage,
-    native,
-  };
+  return parser.finish({ stdout, stderr: detail, exitCode, signal });
 }
 
 export function createSessionCapturer(onConversation = () => {}) {

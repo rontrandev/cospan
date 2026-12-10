@@ -14,6 +14,12 @@ export const SIDECAR_SERVER_PATH = path.join(
 export const MOUNTABLE_TARGET_IDS = listActiveTargetIds();
 
 const TARGET_DOCS = {
+  cmd: {
+    title: 'Command Code (`cmd`)',
+    defaultNote: 'Command Code settings when `model` is omitted',
+    strengths:
+      'Delegate repository research, review, debugging, or implementation to Command Code.',
+  },
   codex: {
     title: 'OpenAI Codex (`codex`)',
     defaultNote:
@@ -109,6 +115,15 @@ function formatTargetModelShortcuts(targetId) {
   return (TARGET_MODEL_SHORTCUTS[targetId] || []).map((s) => `\`${s}\``).join(', ');
 }
 
+function targetShortcutDescription(targetId) {
+  const shortcuts = formatTargetModelShortcuts(targetId);
+  return shortcuts ? ` Model shortcuts include ${shortcuts}.` : '';
+}
+
+const CMD_PERMISSION_NOTE =
+  'Command Code headless uses plan mode for read-only tasks. Writes require user ' +
+  'authorization for native permission bypass. Restricted writable mode is unavailable.';
+
 function formatTargetEffortsNote(targetId) {
   const { values, qualifier } = TARGET_EFFORTS[targetId];
   const list = values.map((v) => `\`${v}\``).join(', ');
@@ -120,6 +135,13 @@ function formatTargetEffortsNote(targetId) {
 function formatModelsContractNote(targetId, doc) {
   const shortcuts = formatTargetModelShortcuts(targetId);
   const effortsNote = formatTargetEffortsNote(targetId);
+  if (!shortcuts) {
+    return (
+      `**Models and effort**: Pass native model IDs verbatim from \`cospan models --to cmd\`. ` +
+      `Omit the model to inherit Command Code settings. Pass effort separately ` +
+      `(${effortsNote}, model-dependent).`
+    );
+  }
   return (
     `**Models & effort (verbatim shortcut contract)**: pass user model shortcuts ` +
     `**verbatim** to \`model\` / \`--model\` (${shortcuts}), pass explicit full model IDs ` +
@@ -200,10 +222,12 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
     `  ${cmd} send --to ${targetId}${waitFlag} [--readonly] [--restricted] [--raw] \\\n` +
     `    [--model <id>] [--effort <${effortOptions}>] [--timeout 60m] --prompt "<task>"\n` +
     `  \`\`\`\n` +
-    `  - **Permissions**: Runs \`unrestricted\` by default so cross-directory reads, builds, ` +
-    `and tool caches never stall on OS sandbox prompts. Pass \`--restricted\` (or set ` +
-    `\`"permissions": "restricted"\` in \`config.json\`) only when OS sandboxing is explicitly ` +
-    `desired.\n` +
+    (targetId === 'cmd'
+      ? `  - ${CMD_PERMISSION_NOTE} Pass \`--unrestricted\` only when authorized.\n`
+      : `  - **Permissions**: Runs \`unrestricted\` by default so cross-directory reads, builds, ` +
+        `and tool caches never stall on OS sandbox prompts. Pass \`--restricted\` (or set ` +
+        `\`"permissions": "restricted"\` in \`config.json\`) only when OS sandboxing is ` +
+        `explicitly desired.\n`) +
     `  - Add \`--readonly\` for research, review, or verification where ${targetId} must NOT ` +
     `modify workspace files.\n` +
     `  - Omit \`--readonly\` when ${targetId} should edit files in the current workspace ` +
@@ -234,7 +258,7 @@ export function renderAgyHostTargetSkill({ targetId, cospanBin, platform = proce
       : '';
   const desc =
     `Point-to-point headless delegation to ${doc.title} via cospan. ` +
-    `${doc.strengths} Model shortcuts include ${formatTargetModelShortcuts(targetId)}.${selfNote}`;
+    `${doc.strengths}${targetShortcutDescription(targetId)}${selfNote}`;
   const extraSection = renderAgyTargetExtraSection(targetId);
   const continueNote = useInlineWait
     ? `(Run with \`WaitMsBeforeAsync: 500\` and end your turn; send only the delta instruction ` +
@@ -324,7 +348,7 @@ export function renderAgySidecarManifest({ sidecarServerPath = SIDECAR_SERVER_PA
     display_name: 'Cospan',
     description:
       'Live workspace delegation board for Cospan tasks across Antigravity, Codex, ' +
-      'Claude Code, DeepSeek Harness, and Grok Build.',
+      'Claude Code, DeepSeek Harness, Grok Build, and Command Code.',
     has_web_ui: true,
     agent_permissions: {
       allows_user_interactions: false,
@@ -360,8 +384,11 @@ function renderCodexMcpDetails(targetId, doc) {
     `   - \`prompt\`: your task instructions\n` +
     `   - \`readonly\`: \`true\` for read-only inspection/review, \`false\` (default) when file ` +
     `edits are allowed\n` +
-    `   - \`restricted\` *(optional)*: \`true\` to opt into strict OS sandboxing (defaults to ` +
-    `\`unrestricted\`)\n` +
+    (targetId === 'cmd'
+      ? `   - \`restricted\`: omit to use configured permission. Pass \`false\` only when ` +
+        `the user explicitly authorizes native permission bypass for a writable job.\n`
+      : `   - \`restricted\` *(optional)*: \`true\` to opt into strict OS sandboxing ` +
+        `(defaults to \`unrestricted\`)\n`) +
     `   - \`model\` *(optional)* / \`effort\` *(optional)* / \`raw\` *(optional)* / ` +
     `\`timeout\` *(optional, e.g. \`"60m"\`)*\n` +
     `   - ${formatModelsContractNote(targetId, doc)}\n\n` +
@@ -403,7 +430,7 @@ export function renderCodexHostTargetSkill({ targetId, cospanBin }) {
       : '';
   const desc =
     `Point-to-point headless delegation to ${doc.title} via cospan ($cospan:${targetId}). ` +
-    `${doc.strengths} Model shortcuts include ${formatTargetModelShortcuts(targetId)}.${selfNote}`;
+    `${doc.strengths}${targetShortcutDescription(targetId)}${selfNote}`;
   const extraSection = renderCodexTargetExtraSection(targetId);
   return (
     `---\nname: ${targetId}\ndescription: ${desc}\n---\n\n` +
@@ -411,8 +438,10 @@ export function renderCodexHostTargetSkill({ targetId, cospanBin }) {
     `\`$cospan:${targetId}\` is a **persona-free** point-to-point delegation primitive. State ` +
     `the concrete task directly in \`prompt\`, and select \`readonly: true\` ` +
     `(research/review/verification) vs \`readonly: false\` (default writable workspace edits). ` +
-    `Runs \`unrestricted\` by default unless \`restricted: true\` or \`config.json\` opts into ` +
-    `OS sandboxing.\n\n` +
+    (targetId === 'cmd'
+      ? `${CMD_PERMISSION_NOTE}\n\n`
+      : `Runs \`unrestricted\` by default unless \`restricted: true\` or \`config.json\` ` +
+        `opts into OS sandboxing.\n\n`) +
     renderCodexMcpDetails(targetId, doc) +
     `4. **Result Handling & Evidence Boundaries:**\n` +
     `   - Preserve ${targetId}'s \`file:line\` citations, observed facts vs inferences, ` +

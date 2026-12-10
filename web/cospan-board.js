@@ -34,7 +34,7 @@ const CospanBoard = (function () {
 
       emptyWorkspaceTitle: '暂无委派任务',
       emptyWorkspaceSub:
-        '通过 cospan 向 agy / codex / claude / dsh / grok 派发任务或运行 flow 工作流时，会实时显示在这里。',
+        '通过 cospan 向 agy / codex / claude / dsh / grok / cmd 派发任务或运行 flow 工作流时，会实时显示在这里。',
       waitingSessionTitle: '等待打开会话',
       showAllRepos: '查看全部仓库',
       kindLabels: { all: '全部', flow: '流程', job: '任务' },
@@ -119,7 +119,7 @@ const CospanBoard = (function () {
 
       emptyWorkspaceTitle: 'No delegated tasks yet',
       emptyWorkspaceSub:
-        'Tasks dispatched via cospan to agy, codex, claude, dsh, grok, or flow workflows appear here.',
+        'Tasks dispatched via cospan to agy, codex, claude, dsh, grok, cmd, or flow workflows appear here.',
       waitingSessionTitle: 'Waiting for active session',
       showAllRepos: 'Show all repos',
       kindLabels: { all: 'All', flow: 'Flows', job: 'Jobs' },
@@ -238,6 +238,10 @@ const CospanBoard = (function () {
     '<rect x="7" y="16" width="6" height="4"/></g></svg>';
 
   const TARGET_PIXEL_SVGS = {
+    cmd:
+      '<svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">' +
+      '<rect x="1" y="2" width="14" height="12" fill="#334155"/>' +
+      '<path d="M4 5h2v1H5v1h1v1H4V7H3V6h1zm3 4h5v1H7z" fill="#fff"/></svg>',
     agy:
       '<svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">' +
       '<g fill="#3D85FC"><rect x="9" y="8" width="1" height="1"/><rect x="10" y="9" width="1" height="1"/>' +
@@ -2847,7 +2851,7 @@ const CospanBoard = (function () {
         if (capGridSig !== nextCapGridSig) {
           capGridSig = nextCapGridSig;
           capGrid.textContent = '';
-          const caps = ['agy', 'codex', 'claude', 'dsh', 'grok', 'flow'];
+          const caps = ['agy', 'codex', 'claude', 'dsh', 'grok', 'cmd', 'flow'];
           for (const id of caps) {
             const cmd = `/cospan-${id}`;
             const copyKey = `cap:${id}`;

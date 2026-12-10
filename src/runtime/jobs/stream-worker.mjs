@@ -338,7 +338,10 @@ async function finishChildExecution(opts, ctx, { exited, closed, parser }) {
 export async function runStreaming(opts) {
   const { driver, job, budget, signal, conversation, env = process.env } = opts;
   const rawFd = fs.openSync(job.events_file, 'a');
-  const session = driver.createStreamSession({ onConversation: conversation });
+  const session = driver.createStreamSession({
+    onConversation: conversation,
+    expectedConversationId: job.conversation_id,
+  });
   const state = createStreamState();
   const procTracker = createDescendantTracker(() => state.child?.pid);
   const life = createStreamLifecycle({ job, driver, session, procTracker, state });

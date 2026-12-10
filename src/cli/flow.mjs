@@ -1,3 +1,4 @@
+import { insideCmdWorker } from '../runtime/jobs/delegation.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_FLOW_TIMEOUT, die, durationToMs } from '../runtime/jobs/contract.mjs';
@@ -427,11 +428,8 @@ function cmdFlowSpawn(opts, workerName) {
 
 // --- `cospan flow` CLI entrypoint ---
 
-export async function cmdFlow(opts) {
-  const first = opts._[0] || '';
-  if (first === 'list') return cmdFlowList(opts);
-  if (first === 'trace') return runFlowTraceCommand(opts, opts._[1]);
-  if (first === 'spawn') return cmdFlowSpawn(opts, opts._[1]);
+function validateFlowRunFlags(opts) {
+  if (insideCmdWorker()) die('Command Code workers can only use flow spawn with an active roster.');
 
   if (opts.readonly) {
     die('`flow` access is configured per-agent via `agent(..., { readonly: true })`');
@@ -439,6 +437,14 @@ export async function cmdFlow(opts) {
   if (opts.wait && opts.json) die('cannot combine `--wait` and `--json`');
   if (opts.wait && opts.foreground) die('cannot combine `--wait` and `--foreground`');
   validatePermissionsFlags(opts);
+}
+
+export async function cmdFlow(opts) {
+  const first = opts._[0] || '';
+  if (first === 'list') return cmdFlowList(opts);
+  if (first === 'trace') return runFlowTraceCommand(opts, opts._[1]);
+  if (first === 'spawn') return cmdFlowSpawn(opts, opts._[1]);
+  validateFlowRunFlags(opts);
   const specifier = first === 'run' || first === 'start' ? opts._[1] : first;
   if (!specifier) {
     die('`flow` requires `<flow-name-or-path.mjs>`, `list`, `trace [<id>]`, or `spawn <worker>`');
